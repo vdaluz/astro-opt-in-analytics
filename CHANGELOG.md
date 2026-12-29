@@ -4,6 +4,8 @@ All notable changes to this project are documented here. Format loosely follows 
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-29
+
 ### Fixed
 
 - Closing the prompt no longer drops keyboard focus to `<body>`. Focus returns to the element that opened it. If the prompt opened by itself, or that element is gone, focus moves to the page's `<main>` without scrolling. A `<main>` with no `tabindex` gets `tabindex="-1"` at that point. After a keyboard answer to a prompt that opened by itself, a site with a `:focus-visible` outline may show it around `<main>`.
