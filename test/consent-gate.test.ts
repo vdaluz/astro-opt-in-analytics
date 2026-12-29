@@ -328,16 +328,21 @@ test('focus stays on the opener when the prompt was booted twice on one page', a
   assertFocused(opener);
 });
 
-test('a held Enter key does not answer the prompt it just opened', async () => {
+test('a held Enter key neither answers the prompt nor reopens it', async () => {
   const client = await freshClient();
+  const opener = mountOpener();
+  const unrelated = mountMain();
   mountPrompt();
   client.bootConsentPrompt();
-  const press = (repeat: boolean): KeyboardEvent => {
+  const press = (target: Element, repeat: boolean): KeyboardEvent => {
     const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
-    promptButton('decline').dispatchEvent(event);
+    target.dispatchEvent(event);
     return event;
   };
 
-  assert.equal(press(true).defaultPrevented, true);
-  assert.equal(press(false).defaultPrevented, false);
+  for (const target of [opener, promptButton('decline'), promptButton('accept')]) {
+    assert.equal(press(target, true).defaultPrevented, true);
+    assert.equal(press(target, false).defaultPrevented, false);
+  }
+  assert.equal(press(unrelated, true).defaultPrevented, false);
 });

@@ -273,10 +273,7 @@ export function bootConsentPrompt(): void {
   prompt.querySelector('[data-oia-decline]')?.addEventListener('click', () => choose('denied'));
 
   prompt.addEventListener('keydown', (event) => {
-    const { key, repeat } = event as KeyboardEvent;
-    if (key === 'Escape') choose('denied');
-    // Holding Enter on the opener would answer the prompt, return to the opener and reopen it.
-    if (key === 'Enter' && repeat) event.preventDefault();
+    if ((event as KeyboardEvent).key === 'Escape') choose('denied');
   });
 
   if (!promptDocumentListenersBound) {
@@ -297,6 +294,14 @@ export function bootConsentPrompt(): void {
       // Safari doesn't focus a button on click, so activeElement can't stand in for the opener.
       const opener = target?.closest('[data-open-analytics-prompt]');
       if (opener) document.dispatchEvent(new CustomEvent(OPEN_PROMPT_EVENT, { detail: opener }));
+    });
+
+    // Focus jumps between the opener and the prompt, so one held Enter would open,
+    // answer and reopen the prompt in a loop.
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || !event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(`#${PROMPT_ELEMENT_ID}, [data-open-analytics-prompt]`)) event.preventDefault();
     });
   }
 
