@@ -204,3 +204,140 @@ test('re-booting the prompt after a soft navigation binds the fresh prompt butto
   assert.deepEqual(choices, ['granted']);
   assert.equal(fresh.hidden, true, 'answered prompt hides itself');
 });
+
+function mountOpener(): HTMLButtonElement {
+  const opener = document.createElement('button');
+  opener.setAttribute('data-open-analytics-prompt', '');
+  document.body.appendChild(opener);
+  return opener;
+}
+
+function mountMain(): HTMLElement {
+  const main = document.createElement('main');
+  document.body.appendChild(main);
+  return main;
+}
+
+const promptButton = (name: 'accept' | 'decline'): HTMLButtonElement =>
+  document.querySelector<HTMLButtonElement>(`[data-oia-${name}]`)!;
+
+const pressEscape = (): void => {
+  promptButton('decline').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+};
+
+// assert.equal() on DOM nodes hangs on failure while it prints the whole window.
+function assertFocused(expected: Element): void {
+  assert.ok(document.activeElement === expected, `focus is on <${document.activeElement?.localName}>`);
+}
+
+const closers: Record<string, () => void> = {
+  decline: () => promptButton('decline').click(),
+  accept: () => promptButton('accept').click(),
+  Escape: pressEscape,
+};
+
+for (const [name, close] of Object.entries(closers)) {
+  test(`closing a reopened prompt with ${name} returns focus to the button that opened it`, async () => {
+    const client = await freshClient();
+    mountMain();
+    const opener = mountOpener();
+    mountPrompt();
+    client.bootConsentPrompt();
+
+    // No opener.focus() first: Safari leaves a clicked button unfocused.
+    opener.click();
+    assertFocused(promptButton('decline'));
+    close();
+
+    assertFocused(opener);
+  });
+
+  test(`closing a prompt that opened by itself with ${name} moves focus to <main>`, async () => {
+    const client = await freshClient();
+    const main = mountMain();
+    mountPrompt();
+    client.bootConsentPrompt();
+
+    promptButton('decline').focus();
+    close();
+
+    assertFocused(main);
+    assert.equal(main.getAttribute('tabindex'), '-1');
+  });
+}
+
+test('openConsentPrompt() returns focus to the element that had it', async () => {
+  const client = await freshClient();
+  mountMain();
+  const link = document.createElement('button');
+  document.body.appendChild(link);
+  mountPrompt();
+  client.bootConsentPrompt();
+
+  link.focus();
+  client.openConsentPrompt();
+  client.openConsentPrompt();
+  pressEscape();
+
+  assertFocused(link);
+});
+
+test('focus moves to <main> when the opener has left the page', async () => {
+  const client = await freshClient();
+  const main = mountMain();
+  main.tabIndex = 0;
+  const opener = mountOpener();
+  mountPrompt();
+  client.bootConsentPrompt();
+
+  opener.click();
+  opener.remove();
+  pressEscape();
+
+  assertFocused(main);
+  assert.equal(main.getAttribute('tabindex'), '0', 'an existing tabindex is kept');
+});
+
+test('an opener is forgotten once the prompt closes', async () => {
+  const client = await freshClient();
+  const main = mountMain();
+  const opener = mountOpener();
+  const prompt = mountPrompt();
+  client.bootConsentPrompt();
+
+  opener.click();
+  pressEscape();
+  prompt.hidden = false;
+  promptButton('decline').focus();
+  pressEscape();
+
+  assertFocused(main);
+});
+
+test('focus stays on the opener when the prompt was booted twice on one page', async () => {
+  const client = await freshClient();
+  mountMain();
+  const opener = mountOpener();
+  mountPrompt();
+  client.bootConsentPrompt();
+  client.bootConsentPrompt();
+
+  opener.click();
+  promptButton('decline').click();
+
+  assertFocused(opener);
+});
+
+test('a held Enter key does not answer the prompt it just opened', async () => {
+  const client = await freshClient();
+  mountPrompt();
+  client.bootConsentPrompt();
+  const press = (repeat: boolean): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true });
+    promptButton('decline').dispatchEvent(event);
+    return event;
+  };
+
+  assert.equal(press(true).defaultPrevented, true);
+  assert.equal(press(false).defaultPrevented, false);
+});

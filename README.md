@@ -16,6 +16,7 @@ Most "privacy-respecting analytics" setups still track by default and put the bu
 - **[Global Privacy Control](https://globalprivacycontrol.org/) is an answer.** `navigator.globalPrivacyControl === true` counts as a no. The prompt never shows; asking again would be its own dark pattern.
 - **Anti-dark-pattern by construction.** Equal-weight buttons, decline first in DOM order, Esc or dismissal means deny, no overlay, no scroll lock. These are hard-coded, not configurable.
 - **Changeable, both directions.** `openConsentPrompt()` (or any element with `data-open-analytics-prompt`) reopens the prompt, e.g. from a footer "Analytics preferences" link.
+- **Keyboard focus is kept.** Closing the prompt returns focus to the element that opened it, or moves it to the page's `<main>` if the prompt opened by itself. A page with no `<main>` has no fallback target.
 
 ## Install
 

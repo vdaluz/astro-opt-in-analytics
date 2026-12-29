@@ -198,6 +198,23 @@ function releasePromptSpace(): void {
   root.style.paddingBottom = '';
 }
 
+let promptOpener: HTMLElement | null = null;
+
+/** Hiding the prompt while it holds focus would drop focus to <body>. */
+function restoreFocus(prompt: HTMLElement): void {
+  const opener = promptOpener;
+  promptOpener = null;
+  opener?.focus();
+
+  const active = document.activeElement;
+  if (active && active !== document.body && !prompt.contains(active)) return;
+
+  const main = document.querySelector('main');
+  if (!main) return;
+  if (!main.hasAttribute('tabindex')) main.tabIndex = -1;
+  main.focus({ preventScroll: true });
+}
+
 let promptDocumentListenersBound = false;
 // A soft navigation can happen mid-countdown from a previous page's prompt, or a
 // decision can arrive before the countdown finishes on this one; `set()`/`cancel()`
@@ -249,21 +266,27 @@ export function bootConsentPrompt(): void {
     prompt.hidden = true;
     releasePromptSpace();
     pendingMobileReveal.cancel();
+    restoreFocus(prompt);
   };
 
   prompt.querySelector('[data-oia-accept]')?.addEventListener('click', () => choose('granted'));
   prompt.querySelector('[data-oia-decline]')?.addEventListener('click', () => choose('denied'));
 
   prompt.addEventListener('keydown', (event) => {
-    if ((event as KeyboardEvent).key === 'Escape') choose('denied');
+    const { key, repeat } = event as KeyboardEvent;
+    if (key === 'Escape') choose('denied');
+    // Holding Enter on the opener would answer the prompt, return to the opener and reopen it.
+    if (key === 'Enter' && repeat) event.preventDefault();
   });
 
   if (!promptDocumentListenersBound) {
     promptDocumentListenersBound = true;
 
-    document.addEventListener(OPEN_PROMPT_EVENT, () => {
+    document.addEventListener(OPEN_PROMPT_EVENT, (event) => {
       const current = document.getElementById(PROMPT_ELEMENT_ID);
       if (!current || getState() === 'gpc') return;
+      const opener = (event as CustomEvent<Element | null>).detail ?? document.activeElement;
+      if (opener instanceof HTMLElement && !current.contains(opener)) promptOpener = opener;
       current.hidden = false;
       reservePromptSpace(current);
       (current.querySelector('[data-oia-decline]') as HTMLElement | null)?.focus();
@@ -271,7 +294,9 @@ export function bootConsentPrompt(): void {
 
     document.addEventListener('click', (event) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest('[data-open-analytics-prompt]')) openConsentPrompt();
+      // Safari doesn't focus a button on click, so activeElement can't stand in for the opener.
+      const opener = target?.closest('[data-open-analytics-prompt]');
+      if (opener) document.dispatchEvent(new CustomEvent(OPEN_PROMPT_EVENT, { detail: opener }));
     });
   }
 
